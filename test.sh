@@ -6,8 +6,7 @@ ROOT="$(pwd)"
 
 export SERVER_IMAGE="kopia-server-under-test:local"
 export AGENT_IMAGE="kopia-agent-under-test:local"
-# Isolate test stacks from any deployed kopia-backup/web-proxy networks.
-export KOPIA_NETWORK="kopia-under-test-net"
+# Isolate test stacks from a deployed web-proxy network.
 export WEB_PROXY_NETWORK="kopia-under-test-web"
 
 ./build.sh --server-image "${SERVER_IMAGE}" --agent-image "${AGENT_IMAGE}"

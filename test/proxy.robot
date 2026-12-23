@@ -10,11 +10,19 @@ Library    String
 *** Variables ***
 ${SERVER_IMAGE}    %{SERVER_IMAGE=kopia-server-under-test:local}
 ${AGENT_IMAGE}     %{AGENT_IMAGE=kopia-agent-under-test:local}
+${CADDY_IMAGE}     %{CADDY_IMAGE=lucaslorentz/caddy-docker-proxy:2.13.1-alpine}
 ${TIMEOUT}         60s
 ${RETRY}           1s
 ${CERT_DIR}        /tmp/kopia-proxy-test-certs
 ${REPO_VOL}        kopia-proxy-test-repo
+${CADDY_DATA}      kopia-proxy-test-caddy-data
 ${NET}             kopia-proxy-test-net
+${CADDY_SITE}      kopia-proxy-test.apps.test
+${LBL_CADDY_SITE}          caddy=kopia-proxy-test.apps.test
+${LBL_CADDY_TLS}           caddy.tls=internal
+${LBL_CADDY_RP}            caddy.reverse_proxy=https://{{upstreams 51515}}
+${LBL_CADDY_TRANSPORT}     caddy.reverse_proxy.transport=http
+${LBL_CADDY_INSECURE}      caddy.reverse_proxy.transport.tls_insecure_skip_verify=
 ${E_REPO_PW}       KOPIA_REPOSITORY_PASSWORD=testrepo
 ${E_CLIENT_USER}   KOPIA_CLIENT_USER=root
 ${E_CLIENT_HOST}   KOPIA_CLIENT_HOST=test-cluster
@@ -25,7 +33,9 @@ ${E_TLS_OFF}       KOPIA_DISABLE_TLS=true
 ${E_BASIC_OFF}     KOPIA_DISABLE_BASIC_AUTH=true
 ${E_DOCKER_HOST}   DOCKER_HOST=unix:///tmp/docker.sock
 ${E_SERVER_URL}    KOPIA_SERVER_URL=https://kopia-proxy-server:51515
+${E_SERVER_URL_CADDY}    KOPIA_SERVER_URL=https://kopia-proxy-test.apps.test:443
 ${E_SSL_CERT}      SSL_CERT_FILE=/etc/ssl/certs/proxy-ca.crt
+${E_SSL_CERT_CADDY}    SSL_CERT_FILE=/caddy-data/caddy/pki/authorities/local/root.crt
 
 
 *** Test Cases ***
@@ -61,6 +71,36 @@ Agent Connects Without Fingerprint Using Trusted CA
     Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
     ...    Container Log Should Contain    kopia-proxy-agent    [agent] connected
     [Teardown]    Cleanup Tls Test
+
+Agent Connects Through Caddy Proxy Including Grpc
+    [Documentation]    Caddy must terminate public TLS and speak HTTPS/HTTP2
+    ...                to kopia: a plain HTTP upstream has no h2c, so the
+    ...                gRPC Session hangs. Proves the agent's gRPC connection
+    ...                works through caddy-docker-proxy with the labels used
+    ...                in docker-compose.yml.
+    Run Process    docker    volume    rm    -f    ${CADDY_DATA}
+    Run Process    docker    volume    rm    -f    ${REPO_VOL}
+    Run Process    docker    network    rm    ${NET}
+    Run And Check    docker    network    create    ${NET}
+    Start Server Container    kopia-proxy-caddy-server
+    ...    --network    ${NET}
+    ...    -v    ${REPO_VOL}:/repo
+    ...    --label    ${LBL_CADDY_SITE}
+    ...    --label    ${LBL_CADDY_TLS}
+    ...    --label    ${LBL_CADDY_RP}
+    ...    --label    ${LBL_CADDY_TRANSPORT}
+    ...    --label    ${LBL_CADDY_INSECURE}
+    Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
+    ...    Run And Check    docker    exec    kopia-proxy-caddy-server
+    ...    test    -f    /repo/certs/fingerprint
+    Start Caddy Proxy
+    Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
+    ...    Container File Should Exist    kopia-proxy-caddy
+    ...    /data/caddy/pki/authorities/local/root.crt
+    Start Agent Through Caddy
+    Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
+    ...    Container Log Should Contain    kopia-proxy-caddy-agent    [agent] connected
+    [Teardown]    Cleanup Caddy Test
 
 
 *** Keywords ***
@@ -160,3 +200,38 @@ Cleanup Tls Test
     Run Process    docker    volume    rm    -f    ${REPO_VOL}
     Run Process    docker    network    rm    ${NET}
     Remove Directory    ${CERT_DIR}    recursive=True
+
+Start Caddy Proxy
+    ${r}=    Run Process    docker    run    -d    --name    kopia-proxy-caddy
+    ...    --network    ${NET}
+    ...    --network-alias    ${CADDY_SITE}
+    ...    -v    /var/run/docker.sock:/var/run/docker.sock:ro
+    ...    -v    ${CADDY_DATA}:/data
+    ...    ${CADDY_IMAGE}
+    Should Be Equal As Integers    ${r.rc}    0    msg=${r.stderr}
+
+Container File Should Exist
+    [Arguments]    ${name}    ${path}
+    Run And Check    docker    exec    ${name}    test    -f    ${path}
+
+Start Agent Through Caddy
+    ${r}=    Run Process    docker    run    -d    --name    kopia-proxy-caddy-agent
+    ...    --network    ${NET}
+    ...    --hostname    test-cluster
+    ...    -v    /var/run/docker.sock:/tmp/docker.sock:rw
+    ...    --tmpfs    /state
+    ...    -e    ${E_DOCKER_HOST}
+    ...    -e    ${E_SERVER_URL_CADDY}
+    ...    -e    ${E_CLIENT_PW}
+    ...    -v    ${CADDY_DATA}:/caddy-data:ro
+    ...    -e    ${E_SSL_CERT_CADDY}
+    ...    ${AGENT_IMAGE}
+    Should Be Equal As Integers    ${r.rc}    0    msg=${r.stderr}
+
+Cleanup Caddy Test
+    Run Process    docker    rm    -f    kopia-proxy-caddy-agent
+    Run Process    docker    rm    -f    kopia-proxy-caddy
+    Run Process    docker    rm    -f    kopia-proxy-caddy-server
+    Run Process    docker    volume    rm    -f    ${REPO_VOL}
+    Run Process    docker    volume    rm    -f    ${CADDY_DATA}
+    Run Process    docker    network    rm    ${NET}

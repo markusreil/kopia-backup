@@ -26,9 +26,9 @@ that path must be a persisted volume.
 
 ## Compose deployment
 
-Central backup server for all clusters. Owns the shared `kopia-backup`
-docker network (under that exact name) which every client cluster joins as
-`external: true`. Start this cluster first.
+Central backup server for all clusters. Attaches to the Caddy proxy's
+`web-proxy` network only; agents always connect through the public proxy
+interface. Start the proxy cluster first so `web-proxy` exists.
 
 From the repo root:
 
@@ -38,18 +38,20 @@ docker compose up -d
 docker compose exec server cat /repo/certs/fingerprint
 ```
 
-- No published ports: the UI/API serve on `:51515` on the backup and proxy
-  networks. The web UI is routed through the Caddy proxy cluster
+- No published ports: the UI/API serve on `:51515` on the proxy network.
+  Both UI and agent API are routed through the Caddy proxy cluster
   (`caddy-docker-proxy` labels: `caddy`, `caddy.reverse_proxy`, and
-  `caddy.tls` via `KOPIA_CADDY_TLS`, defaulting to Caddy's internal CA);
-  kopia clients keep connecting directly over the backup network, since the
-  proxy only forwards the UI's HTTPS, not the clients' gRPC stream.
+  `caddy.tls` via `KOPIA_CADDY_TLS`, defaulting to Caddy's internal CA).
+  Agents must reach the proxy's public HTTPS address and the proxy must
+  forward HTTP/2/gRPC to the upstream: kopia's TLS stays on (never set
+  `KOPIA_DISABLE_TLS` here) and Caddy proxies `https://<upstream>:51515`
+  with `transport http { tls_insecure_skip_verify }` so HTTP/2 negotiates.
 - The entrypoint creates the repository, TLS cert, and client conduit user
   (`root@<host>` from `.env`) only if missing; restarts reuse all three.
   Rotating a client password: change `.env` and recreate the user
   server-side (the entrypoint never overwrites).
 - For agents behind a TLS-terminating proxy, see the root README's proxy
-  section (`KOPIA_DISABLE_TLS=true` and optional fingerprint).
+  section (HTTPS upstream, optional fingerprint, trusted proxy CA).
 
 ### NFS-backed repository
 
@@ -81,13 +83,9 @@ NFS export.
   `KOPIA_DISABLE_BASIC_AUTH=true`) — UI/API and control credentials.
 - `KOPIA_DISABLE_BASIC_AUTH` (default `false`) — set to `true` only behind
   trusted proxy SSO: starts kopia passwordless, so anyone reaching
-  `:51515` directly (both `kopia-backup` and `web-proxy` networks) gets
-  full access with no login.
-- `KOPIA_DISABLE_TLS` (default `false`) — set to `true` to serve plain HTTP
-  for a TLS-terminating proxy; no cert/fingerprint is generated.
+  `:51515` directly (web-proxy network) gets full access with no login.
 - `KOPIA_CADDY_TLS` (default `internal`) — Caddy TLS mode: `internal`
   (self-signed LAN cert) or empty for ACME.
-- `KOPIA_NETWORK` (default `kopia-backup`) — shared client network name.
 - `KOPIA_CLIENT_USER` / `KOPIA_CLIENT_HOST` / `KOPIA_CLIENT_PASSWORD`
   (required) — the provisioned conduit identity, kopia `user@host` form.
 
@@ -103,6 +101,7 @@ NFS export.
   to run without a password (logs a warning; anyone reaching :51515 has
   full access).
 - `KOPIA_DISABLE_TLS` (optional, default `false`) — set to `true` to run
-  plain HTTP (kopia `--insecure`) for a TLS-terminating proxy; skips cert
-  generation, removes the stale fingerprint file, and logs a notice.
-  Kopia clients still require `https://` — terminate TLS at the proxy.
+  plain HTTP (kopia `--insecure`); skips cert generation and removes the
+  stale fingerprint. UI/HTTP API only: kopia's gRPC needs TLS/HTTP2 and the
+  plain-HTTP server has no h2c, so agents cannot connect through a proxy to
+  it. Keep TLS enabled when a proxy fronts agents.

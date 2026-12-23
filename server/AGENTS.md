@@ -14,8 +14,8 @@ Working rules for the server compose deployment (files at the repo root).
 - Server image is built and published from this repo; the compose files
   here only run it.
 - This compose project is the central deployment (own file, own `.env`).
-  It owns the `kopia-backup` network by exact name; client clusters join it
-  `external: true` after the server is up.
+  It attaches only to the proxy's external network; agents connect through
+  the public proxy interface, not a shared backup network.
 - Verify with `docker compose config` (include the NFS overlay with NFS vars
   set when it changes).
 - Details live in `README.md` and `server/README.md` — keep them in sync.

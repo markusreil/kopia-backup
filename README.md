@@ -7,8 +7,8 @@ a central server holding the repository, and a per-cluster agent that
 snapshots labeled volumes to it on a schedule.
 
 - `server/` — extended `kopia/kopia` image (entrypoint only). Creates the
-  repository, provisions the client user, and serves it over TLS (or plain
-  HTTP behind a TLS-terminating proxy). Built as
+  repository, provisions the client user, and serves it over TLS (keep TLS
+  enabled when a TLS-terminating proxy fronts agents). Built as
   `mreil/kopia-server:<VERSION>`.
 - repo root — compose deployment for the server (`docker-compose.yml`,
   `docker-compose.nfs.yml`, `env.example`).
@@ -42,10 +42,24 @@ Server env vars (all required unless noted):
 - `KOPIA_CLIENT_PASSWORD` — password for the conduit user.
 - `KOPIA_SERVER_USER` / `KOPIA_SERVER_PASSWORD` — UI and server-control credentials.
 - `KOPIA_DISABLE_BASIC_AUTH` (optional, default `false`) — set to `true` to run without a password (logs a warning; anyone reaching :51515 has full access).
-- `KOPIA_DISABLE_TLS` (optional, default `false`) — set to `true` to serve plain HTTP on :51515 when a TLS-terminating reverse proxy sits in front (no cert/fingerprint is generated; remove any stale `/repo/certs/fingerprint`). Kopia clients still require an `https://` URL — point agents at the proxy with its CA trusted by the agent, and leave `KOPIA_SERVER_FINGERPRINT` unset.
+- `KOPIA_DISABLE_TLS` (optional, default `false`) — serves plain HTTP on :51515 (no cert/fingerprint). UI/HTTP API only: kopia's gRPC needs TLS/HTTP2, and the plain-HTTP server has no h2c, so agents cannot connect through a proxy to it. Keep TLS enabled when a proxy fronts agents.
 
-Behind a TLS-terminating proxy, set `KOPIA_DISABLE_TLS=true` on the server,
-expose it only on an internal network to the proxy, and give agents:
+Behind a TLS-terminating proxy, keep kopia's TLS enabled and have the proxy
+speak HTTPS/HTTP2 to the upstream (required for agent gRPC). With
+`caddy-docker-proxy`, configure the server service with these labels (no
+Caddyfile edit needed; see the caddy-proxy README for general double-TLS
+setup):
+
+```yaml
+labels:
+  caddy: kopia.${BASE_DOMAIN}
+  caddy.tls: ${KOPIA_CADDY_TLS:-internal}
+  caddy.reverse_proxy: "https://{{upstreams 51515}}"
+  caddy.reverse_proxy.transport: http
+  caddy.reverse_proxy.transport.tls_insecure_skip_verify: ""
+```
+
+Agents then connect to the proxy with:
 
 ```sh
 -e KOPIA_SERVER_URL=https://kopia.<domain>:443
@@ -131,13 +145,13 @@ upstream changes gets a patch/minor bump per SemVer.
 ## Deploy
 
 The server compose project lives at the repo root (see `server/README.md`
-for the full env reference and NFS overlay). It owns the shared
-`kopia-backup` network that client clusters join as `external: true`:
+for the full env reference and NFS overlay). It attaches only to the
+proxy's `web-proxy` network; agents reach the server through the public
+proxy interface, not a shared Docker network:
 
 ```sh
 cp env.example .env     # set domain, secrets, SERVER_VERSION
 docker compose up -d
-docker compose exec server cat /repo/certs/fingerprint
 ```
 
 Publishing is the deploy: clusters consume images by tag, so pointing a
@@ -153,7 +167,9 @@ end-to-end path:
 - `test/image.robot` — structural checks (pinned binaries, helpers,
   entrypoint).
 - `test/proxy.robot` — `KOPIA_DISABLE_TLS` plain HTTP (basic auth on/off),
-  and the agent connecting without a pinned fingerprint via a trusted CA.
+  the agent connecting without a pinned fingerprint via a trusted CA, and
+  the agent's gRPC session through `caddy-docker-proxy` (HTTPS/HTTP2
+  upstream).
 - `test/kopia.robot` — end-to-end against `test/cluster/` (demo + agent):
   snapshot visibility on the server plus a byte-identical restore. The
   suite runs the locally built images via `test/server-image.yml`, and
@@ -170,6 +186,6 @@ Build the images first, prove them with the suite, then push:
 `test.sh` builds both images under test-local names
 (`kopia-server-under-test:local`, `kopia-agent-under-test:local`), so the
 suite never touches the official Hub tags. The e2e suite runs the compose
-project from `server/` via `test/server-image.yml` and `test/server.env`,
-on isolated test networks (`KOPIA_NETWORK`, `WEB_PROXY_NETWORK`) so it
-never collides with a deployed stack.
+project from the repo root via `test/server-image.yml` and
+`test/server.env`, on an isolated test `WEB_PROXY_NETWORK` so it never
+collides with a deployed stack.

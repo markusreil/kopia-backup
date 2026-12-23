@@ -15,7 +15,7 @@ services:
       KOPIA_SERVER_FINGERPRINT: ${KOPIA_SERVER_FINGERPRINT:?KOPIA_SERVER_FINGERPRINT not set}
       KOPIA_CLIENT_PASSWORD: ${KOPIA_CLIENT_PASSWORD:?KOPIA_CLIENT_PASSWORD not set}
     networks:
-      kopia-backup:
+      web-proxy:
 
   demo:
     image: alpine:3.24.2
@@ -33,6 +33,6 @@ volumes:
   demo-vol:
 
 networks:
-  kopia-backup:
-    name: ${KOPIA_NETWORK:-kopia-backup}
+  web-proxy:
+    name: ${WEB_PROXY_NETWORK:-web-proxy}
     external: true

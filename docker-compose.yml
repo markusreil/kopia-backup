@@ -18,31 +18,32 @@ services:
       KOPIA_SERVER_USER: ${KOPIA_SERVER_USER:-kopia}
       KOPIA_SERVER_PASSWORD: ${KOPIA_SERVER_PASSWORD:-}
       KOPIA_DISABLE_BASIC_AUTH: ${KOPIA_DISABLE_BASIC_AUTH:-false}
-      KOPIA_DISABLE_TLS: ${KOPIA_DISABLE_TLS:-false}
       KOPIA_CLIENT_USER: ${KOPIA_CLIENT_USER:?...}
       KOPIA_CLIENT_HOST: ${KOPIA_CLIENT_HOST:?...}
       KOPIA_CLIENT_PASSWORD: ${KOPIA_CLIENT_PASSWORD:?KOPIA_CLIENT_PASSWORD not set}
     labels:
       # caddy-docker-proxy ingress contract: opt in by label. TLS defaults to
       # Caddy's internal CA (self-signed); set KOPIA_CADDY_TLS empty for ACME.
+      # Upstream must stay HTTPS so Caddy speaks HTTP/2 (gRPC) to kopia:
+      # kopia's plain-HTTP server has no h2c, so agents hang behind an HTTP
+      # upstream. The kopia cert is self-signed, hence tls_insecure_skip_verify.
       caddy: *host-server
       caddy.tls: ${KOPIA_CADDY_TLS:-internal}
-      caddy.reverse_proxy: "{{upstreams 51515}}"
+      caddy.reverse_proxy: "https://{{upstreams 51515}}"
+      caddy.reverse_proxy.transport: http
+      caddy.reverse_proxy.transport.tls_insecure_skip_verify: ""
       homepage.group: Backup
       homepage.name: Kopia
       homepage.icon: kopia
       homepage.href: https://kopia.${BASE_DOMAIN:?BASE_DOMAIN not set}
       homepage.description: Central backup server with one-click restore.
     networks:
-      kopia-backup:
       web-proxy:
 
 volumes:
   kopia-repo:
 
 networks:
-  kopia-backup:
-    name: ${KOPIA_NETWORK:-kopia-backup}
   web-proxy:
     name: ${WEB_PROXY_NETWORK:-web-proxy}
     external: true
