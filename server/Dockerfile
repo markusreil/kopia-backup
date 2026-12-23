@@ -6,6 +6,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
 
 COPY docker/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
+ENTRYPOINT ["/app/entrypoint.sh"]
 
 # Last: a new BUILD_DATE must not invalidate the layers above.
 ARG BUILD_DATE=unknown

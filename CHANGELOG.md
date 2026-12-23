@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Integrated the server compose deployment (`docker-compose.yml`,
+  `docker-compose.nfs.yml`, `env.example`, deployment docs and agent rules)
+  into `server/`; the e2e suite now runs that local stack on isolated test
+  networks instead of a sibling `docker-backup` repo.
+- `server`: `KOPIA_DISABLE_TLS=true` serves plain HTTP for a
+  TLS-terminating reverse proxy (`--insecure`, no cert generation).
+  `agent`: `KOPIA_SERVER_FINGERPRINT` is now optional; when unset kopia
+  verifies the server certificate against the system CA store.
+- `server`: fixed `KOPIA_DISABLE_BASIC_AUTH=true` against kopia 0.22 —
+  `--without-password` now requires `--insecure` (the old
+  `--allow-extremely-dangerous-unauthenticated-server-on-the-network` flag
+  no longer exists). Also restored the server image `ENTRYPOINT` override.
 - `snapshot-volume` logs kopia's error output when a policy or snapshot run
   fails, instead of discarding it. A failed backup still fails only that
   supercronic job — the agent and the cluster keep running.

@@ -72,7 +72,9 @@ live only on the server.
 ## Env vars (all required unless noted)
 
 - `KOPIA_SERVER_URL` — e.g. `https://server:51515` on the backup network.
-- `KOPIA_SERVER_FINGERPRINT` — from the server's `/repo/certs/fingerprint`.
+- `KOPIA_SERVER_FINGERPRINT` (optional) — from the server's
+  `/repo/certs/fingerprint`; omit it to verify against the system CA store
+  (e.g. a TLS-terminating proxy).
 - `KOPIA_CLIENT_PASSWORD` — this cluster's conduit user password.
 - `AGENT_SCHEDULE` (optional, default `@daily`) — default cron expression
   for volumes with no `backup.<id>.schedule` label, read from the

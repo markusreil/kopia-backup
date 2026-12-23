@@ -1,0 +1,48 @@
+name: ${PROJECT_NAME:?...}
+
+x-hosts:
+  server: &host-server kopia.${BASE_DOMAIN:?BASE_DOMAIN not set}
+
+services:
+  server:
+    image: mreil/kopia-server:${SERVER_VERSION:-0.1.0}
+    hostname: kopia.${BASE_DOMAIN:?BASE_DOMAIN not set}
+    restart: unless-stopped
+    entrypoint: ["/app/entrypoint.sh"]
+    expose:
+      - "51515"
+    volumes:
+      - kopia-repo:/repo
+    environment:
+      KOPIA_REPOSITORY_PASSWORD: ${KOPIA_REPOSITORY_PASSWORD:?KOPIA_REPOSITORY_PASSWORD not set}
+      KOPIA_SERVER_USER: ${KOPIA_SERVER_USER:-kopia}
+      KOPIA_SERVER_PASSWORD: ${KOPIA_SERVER_PASSWORD:-}
+      KOPIA_DISABLE_BASIC_AUTH: ${KOPIA_DISABLE_BASIC_AUTH:-false}
+      KOPIA_DISABLE_TLS: ${KOPIA_DISABLE_TLS:-false}
+      KOPIA_CLIENT_USER: ${KOPIA_CLIENT_USER:?...}
+      KOPIA_CLIENT_HOST: ${KOPIA_CLIENT_HOST:?...}
+      KOPIA_CLIENT_PASSWORD: ${KOPIA_CLIENT_PASSWORD:?KOPIA_CLIENT_PASSWORD not set}
+    labels:
+      # caddy-docker-proxy ingress contract: opt in by label. TLS defaults to
+      # Caddy's internal CA (self-signed); set KOPIA_CADDY_TLS empty for ACME.
+      caddy: *host-server
+      caddy.tls: ${KOPIA_CADDY_TLS:-internal}
+      caddy.reverse_proxy: "{{upstreams 51515}}"
+      homepage.group: Backup
+      homepage.name: Kopia
+      homepage.icon: kopia
+      homepage.href: https://kopia.${BASE_DOMAIN:?BASE_DOMAIN not set}
+      homepage.description: Central backup server with one-click restore.
+    networks:
+      kopia-backup:
+      web-proxy:
+
+volumes:
+  kopia-repo:
+
+networks:
+  kopia-backup:
+    name: ${KOPIA_NETWORK:-kopia-backup}
+  web-proxy:
+    name: ${WEB_PROXY_NETWORK:-web-proxy}
+    external: true

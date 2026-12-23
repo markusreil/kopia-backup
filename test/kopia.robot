@@ -13,6 +13,7 @@ ${TIMEOUT}    4 min
 ${RETRY}      5 sec
 ${VOL}        test-cluster_demo-vol
 ${MNT}        /mnt/test-cluster_demo-vol
+${WEB_PROXY_NETWORK}    %{WEB_PROXY_NETWORK=kopia-under-test-web}
 
 
 *** Test Cases ***
@@ -32,6 +33,7 @@ Snapshot Restores Byte-Identical Content
 
 *** Keywords ***
 Start Kopia Stacks
+    Run Process    docker    network    create    ${WEB_PROXY_NETWORK}
     Server Compose    up    -d
     Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
     ...    Server Fingerprint Should Exist
@@ -52,7 +54,8 @@ Start Kopia Stacks
 Stop Kopia Stacks
     Compose    ${ROOT}/test/cluster    down    --remove-orphans
     Run Process    docker    volume    rm    test-cluster_demo-vol
-    Server Compose    down
+    Server Compose    down    -v
+    Run Process    docker    network    rm    ${WEB_PROXY_NETWORK}
 
 Compose
     [Arguments]    ${dir}    @{args}
@@ -62,7 +65,10 @@ Compose
 
 Server Compose
     [Arguments]    @{args}
-    ${r}=    Run Process    docker    compose    --env-file    env.test    -f    docker-compose.yml    -f    ${ROOT}/test/server-image.yml    @{args}    cwd=${SERVER_ROOT}/server
+    ${r}=    Run Process    docker    compose    --env-file    ${ROOT}/test/server.env
+    ...    -f    ${ROOT}/server/docker-compose.yml
+    ...    -f    ${ROOT}/test/server-image.yml    @{args}
+    ...    cwd=${ROOT}/server
     Should Be Equal As Integers    ${r.rc}    0    msg=${r.stderr}
     RETURN    ${r.stdout}
 

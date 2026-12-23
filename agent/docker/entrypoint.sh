@@ -16,10 +16,15 @@ CONFIG="$HOME/.config/kopia/repository.config"
 
 if [ ! -f "$CONFIG" ]; then
   echo "[agent] connecting to $KOPIA_SERVER_URL ..."
+  # Fingerprint pinning is optional: without it kopia verifies the server
+  # certificate against the system CA store (e.g. a TLS-terminating proxy).
+  set --
+  if [ -n "${KOPIA_SERVER_FINGERPRINT:-}" ]; then
+    set -- --server-cert-fingerprint "$KOPIA_SERVER_FINGERPRINT"
+  fi
   until kopia repository connect server \
       --url "${KOPIA_SERVER_URL:?KOPIA_SERVER_URL not set}" \
-      --server-cert-fingerprint "${KOPIA_SERVER_FINGERPRINT:?KOPIA_SERVER_FINGERPRINT not set}" \
-      >/dev/null 2>&1; do
+      "$@" >/dev/null 2>&1; do
     sleep 5
   done
   echo "[agent] connected"
