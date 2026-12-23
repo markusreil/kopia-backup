@@ -66,9 +66,9 @@ Compose
 Server Compose
     [Arguments]    @{args}
     ${r}=    Run Process    docker    compose    --env-file    ${ROOT}/test/server.env
-    ...    -f    ${ROOT}/server/docker-compose.yml
+    ...    -f    ${ROOT}/docker-compose.yml
     ...    -f    ${ROOT}/test/server-image.yml    @{args}
-    ...    cwd=${ROOT}/server
+    ...    cwd=${ROOT}
     Should Be Equal As Integers    ${r.rc}    0    msg=${r.stderr}
     RETURN    ${r.stdout}
 

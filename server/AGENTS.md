@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Working rules for the server compose deployment in this directory.
+Working rules for the server compose deployment (files at the repo root).
 
 - `.env` is hidden and never tracked; `env.example` is the tracked source of
   shape. Every required var uses `${VAR:?...}` so

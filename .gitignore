@@ -3,4 +3,4 @@ test/cluster/.env
 test/out/
 .omp/config.yml
 .omp/config.yml.lock
-server/.env
+/.env

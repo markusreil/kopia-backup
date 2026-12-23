@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
 ### Changed
 
 - Integrated the server compose deployment (`docker-compose.yml`,
   `docker-compose.nfs.yml`, `env.example`, deployment docs and agent rules)
-  into `server/`; the e2e suite now runs that local stack on isolated test
+  at the repo root; the e2e suite now runs that local stack on isolated test
   networks instead of a sibling `docker-backup` repo.
 - `server`: `KOPIA_DISABLE_TLS=true` serves plain HTTP for a
   TLS-terminating reverse proxy (`--insecure`, no cert generation).

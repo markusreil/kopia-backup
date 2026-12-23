@@ -6,11 +6,12 @@ Two Docker images that work as a pair for kopia-based volume backups:
 a central server holding the repository, and a per-cluster agent that
 snapshots labeled volumes to it on a schedule.
 
-- `server/` — extended `kopia/kopia` image (entrypoint only) plus the
-  compose deployment that runs it (`docker-compose.yml`,
-  `docker-compose.nfs.yml`, `env.example`). Creates the repository,
-  provisions the client user, and serves it over TLS (or plain HTTP behind
-  a TLS-terminating proxy). Built as `mreil/kopia-server:<VERSION>`.
+- `server/` — extended `kopia/kopia` image (entrypoint only). Creates the
+  repository, provisions the client user, and serves it over TLS (or plain
+  HTTP behind a TLS-terminating proxy). Built as
+  `mreil/kopia-server:<VERSION>`.
+- repo root — compose deployment for the server (`docker-compose.yml`,
+  `docker-compose.nfs.yml`, `env.example`).
 - `agent/` — merged docker-gen + kopia agent. Discovers labeled volumes
   from the local Docker daemon and snapshots each one to the server.
   Built as `mreil/kopia-agent:<VERSION>`.
@@ -129,12 +130,11 @@ upstream changes gets a patch/minor bump per SemVer.
 
 ## Deploy
 
-The server compose project lives in `server/` (see `server/README.md` for
-the full env reference and NFS overlay). It owns the shared `kopia-backup`
-network that client clusters join as `external: true`:
+The server compose project lives at the repo root (see `server/README.md`
+for the full env reference and NFS overlay). It owns the shared
+`kopia-backup` network that client clusters join as `external: true`:
 
 ```sh
-cd server
 cp env.example .env     # set domain, secrets, SERVER_VERSION
 docker compose up -d
 docker compose exec server cat /repo/certs/fingerprint

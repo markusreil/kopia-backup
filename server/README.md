@@ -1,7 +1,8 @@
 # kopia server
 
-Server image (`Dockerfile`, `docker/`) plus the compose deployment that runs
-it (`docker-compose.yml`, `docker-compose.nfs.yml`, `env.example`).
+Server image (`Dockerfile`, `docker/`). The compose deployment that runs it
+(`docker-compose.yml`, `docker-compose.nfs.yml`, `env.example`) lives at
+the repo root.
 
 ## Image
 
@@ -28,6 +29,8 @@ that path must be a persisted volume.
 Central backup server for all clusters. Owns the shared `kopia-backup`
 docker network (under that exact name) which every client cluster joins as
 `external: true`. Start this cluster first.
+
+From the repo root:
 
 ```sh
 cp env.example .env   # edit secrets/domain
