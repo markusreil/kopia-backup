@@ -42,9 +42,8 @@ Server env vars (all required unless noted):
 - `KOPIA_CLIENT_PASSWORD` — password for the conduit user.
 - `KOPIA_SERVER_USER` / `KOPIA_SERVER_PASSWORD` — UI and server-control credentials.
 - `KOPIA_DISABLE_BASIC_AUTH` (optional, default `false`) — set to `true` to run without a password (logs a warning; anyone reaching :51515 has full access).
-- `KOPIA_DISABLE_TLS` (optional, default `false`) — serves plain HTTP on :51515 (no cert/fingerprint). UI/HTTP API only: kopia's gRPC needs TLS/HTTP2, and the plain-HTTP server has no h2c, so agents cannot connect through a proxy to it. Keep TLS enabled when a proxy fronts agents.
 
-Behind a TLS-terminating proxy, keep kopia's TLS enabled and have the proxy
+Behind a TLS-terminating proxy, kopia always serves TLS and the proxy must
 speak HTTPS/HTTP2 to the upstream (required for agent gRPC). With
 `caddy-docker-proxy`, configure the server service with these labels (no
 Caddyfile edit needed; see the caddy-proxy README for general double-TLS
@@ -166,10 +165,9 @@ end-to-end path:
 
 - `test/image.robot` — structural checks (pinned binaries, helpers,
   entrypoint).
-- `test/proxy.robot` — `KOPIA_DISABLE_TLS` plain HTTP (basic auth on/off),
-  the agent connecting without a pinned fingerprint via a trusted CA, and
-  the agent's gRPC session through `caddy-docker-proxy` (HTTPS/HTTP2
-  upstream).
+- `test/proxy.robot` — TLS server checks (basic auth on/off), the agent
+  connecting without a pinned fingerprint via a trusted CA, and the agent's
+  gRPC session through `caddy-docker-proxy` (HTTPS/HTTP2 upstream).
 - `test/kopia.robot` — end-to-end against `test/cluster/` (demo + agent):
   snapshot visibility on the server plus a byte-identical restore. The
   suite runs the locally built images via `test/server-image.yml`, and

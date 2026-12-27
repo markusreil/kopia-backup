@@ -14,8 +14,7 @@ Contents (`docker/`):
 
 - `entrypoint.sh` — creates the repo, connects locally, provisions the
   conduit user (add-or-keep), generates/persists the TLS cert, writes the
-  fingerprint file (unless `KOPIA_DISABLE_TLS=true`), then `exec`s
-  `kopia server start`.
+  fingerprint file, then `exec`s `kopia server start`.
 
 First start creates the filesystem repository in `/repo`, a self-signed
 4096-bit TLS cert (valid 10 years, persisted in `/repo/certs/`), and the
@@ -43,9 +42,9 @@ docker compose exec server cat /repo/certs/fingerprint
   (`caddy-docker-proxy` labels: `caddy`, `caddy.reverse_proxy`, and
   `caddy.tls` via `KOPIA_CADDY_TLS`, defaulting to Caddy's internal CA).
   Agents must reach the proxy's public HTTPS address and the proxy must
-  forward HTTP/2/gRPC to the upstream: kopia's TLS stays on (never set
-  `KOPIA_DISABLE_TLS` here) and Caddy proxies `https://<upstream>:51515`
-  with `transport http { tls_insecure_skip_verify }` so HTTP/2 negotiates.
+  forward HTTP/2/gRPC to the upstream: kopia always serves TLS
+  (`https://<upstream>:51515`) and Caddy needs
+  `transport http { tls_insecure_skip_verify }` so HTTP/2 negotiates.
 - The entrypoint creates the repository, TLS cert, and client conduit user
   (`root@<host>` from `.env`) only if missing; restarts reuse all three.
   Rotating a client password: change `.env` and recreate the user
@@ -100,8 +99,3 @@ NFS export.
 - `KOPIA_DISABLE_BASIC_AUTH` (optional, default `false`) — set to `true`
   to run without a password (logs a warning; anyone reaching :51515 has
   full access).
-- `KOPIA_DISABLE_TLS` (optional, default `false`) — set to `true` to run
-  plain HTTP (kopia `--insecure`); skips cert generation and removes the
-  stale fingerprint. UI/HTTP API only: kopia's gRPC needs TLS/HTTP2 and the
-  plain-HTTP server has no h2c, so agents cannot connect through a proxy to
-  it. Keep TLS enabled when a proxy fronts agents.

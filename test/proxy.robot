@@ -1,7 +1,6 @@
 *** Settings ***
-Documentation    Proxy-mode coverage: the server can run plain HTTP behind a
-...              TLS-terminating proxy (KOPIA_DISABLE_TLS), with basic auth
-...              independently on/off, and the agent connects without a
+Documentation    Proxy-mode coverage: the server keeps TLS (required for gRPC),
+...              can disable basic auth, and the agent connects without a
 ...              pinned fingerprint when the proxy CA is trusted.
 Library    OperatingSystem
 Library    Process
@@ -29,7 +28,6 @@ ${E_CLIENT_HOST}   KOPIA_CLIENT_HOST=test-cluster
 ${E_CLIENT_PW}     KOPIA_CLIENT_PASSWORD=testclient
 ${E_SERVER_USER}   KOPIA_SERVER_USER=admin
 ${E_SERVER_PW}     KOPIA_SERVER_PASSWORD=testadmin
-${E_TLS_OFF}       KOPIA_DISABLE_TLS=true
 ${E_BASIC_OFF}     KOPIA_DISABLE_BASIC_AUTH=true
 ${E_DOCKER_HOST}   DOCKER_HOST=unix:///tmp/docker.sock
 ${E_SERVER_URL}    KOPIA_SERVER_URL=https://kopia-proxy-server:51515
@@ -39,24 +37,22 @@ ${E_SSL_CERT_CADDY}    SSL_CERT_FILE=/caddy-data/caddy/pki/authorities/local/roo
 
 
 *** Test Cases ***
-Server Serves Plain HTTP With TLS Disabled
-    [Documentation]    KOPIA_DISABLE_TLS=true: HTTP only, no cert/fingerprint,
-    ...                basic auth still enforced.
-    ${name}=    Set Variable    kopia-proxy-http
-    Start Server Container    ${name}     -e    ${E_TLS_OFF}
+Server Keeps TLS With Basic Auth
+    [Documentation]    Default: HTTPS served with cert/fingerprint, basic auth
+    ...                enforced (401 without credentials, 200 with them).
+    ${name}=    Set Variable    kopia-proxy-tls
+    Start Server Container    ${name}
     Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
     ...    Server Responds    ${name}    401
     Server Responds    ${name}    200    -u    admin:testadmin
-    Run And Check    docker    exec    ${name}    test    !    -e    /repo/certs/fingerprint
+    Run And Check    docker    exec    ${name}    test    -f    /repo/certs/fingerprint
     [Teardown]    Remove Container    ${name}
 
-Server Can Disable Basic Auth And TLS Together
-    [Documentation]    Both flags off: unauthenticated HTTP works (expect a
-    ...                trusted proxy/SSO in front).
+Server Can Disable Basic Auth
+    [Documentation]    KOPIA_DISABLE_BASIC_AUTH=true leaves TLS on but allows
+    ...                unauthenticated requests (expect trusted proxy/SSO).
     ${name}=    Set Variable    kopia-proxy-open
-    Start Server Container    ${name}
-    ...     -e    ${E_TLS_OFF}
-    ...    -e    ${E_BASIC_OFF}
+    Start Server Container    ${name}    -e    ${E_BASIC_OFF}
     Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
     ...    Server Responds    ${name}    200
     [Teardown]    Remove Container    ${name}
@@ -119,9 +115,9 @@ Start Server Container
 
 Server Responds
     [Arguments]    ${name}    ${expected}    @{curl_args}
-    ${r}=    Run Process    docker    exec    ${name}    curl    -s
+    ${r}=    Run Process    docker    exec    ${name}    curl    -sk
     ...    -o    /dev/null    -w    \%{http_code}    @{curl_args}
-    ...    http://127.0.0.1:51515/
+    ...    https://127.0.0.1:51515/
     Should Be Equal As Integers    ${r.rc}    0    msg=${r.stderr}
     Should Be Equal    ${r.stdout}    ${expected}
 

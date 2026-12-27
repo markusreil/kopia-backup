@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `test/proxy.robot`: verifies the agent's gRPC session through
   `caddy-docker-proxy` with the labels used by the compose stack.
 
+### Removed
+
+- `server`: removed the `KOPIA_DISABLE_TLS` option. Kopia's gRPC requires
+  TLS/HTTP2 (the plain-HTTP server has no h2c), so a plain-HTTP upstream
+  cannot serve agents behind a proxy; the server always generates/serves TLS.
+
 ### Fixed
 
 - Server compose Caddy labels now proxy `https://<upstream>:51515` with
