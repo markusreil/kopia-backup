@@ -19,7 +19,9 @@ RUN tar -xzf /tmp/docker-gen.tar.gz -C /usr/local/bin docker-gen \
     && chmod +x /usr/local/bin/yq /usr/local/bin/docker-gen /usr/local/bin/supercronic
 
 COPY docker/ /etc/backup-agent/
-RUN chmod +x /etc/backup-agent/entrypoint.sh /etc/backup-agent/kopia-auth /etc/backup-agent/snapshot-volume /etc/backup-agent/reload-crontab
+RUN chmod +x /etc/backup-agent/entrypoint.sh /etc/backup-agent/healthcheck /etc/backup-agent/kopia-auth /etc/backup-agent/snapshot-volume /etc/backup-agent/reload-crontab
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD ["/etc/backup-agent/healthcheck"]
 
 # Last: a new BUILD_DATE must not invalidate the layers above.
 ARG BUILD_DATE=unknown

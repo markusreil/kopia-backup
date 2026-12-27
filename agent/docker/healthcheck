@@ -1,0 +1,8 @@
+#!/bin/sh
+# Healthy once the entrypoint finished connecting and handed off to
+# supercronic, and both long-running services are still alive.
+set -eu
+test -f /tmp/backup-agent/supercronic-ready
+test -f /state/crontab
+pgrep -x supercronic >/dev/null
+pgrep -x docker-gen >/dev/null

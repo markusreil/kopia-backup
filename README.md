@@ -156,6 +156,20 @@ Agent env vars (all required unless noted):
 - `AGENT_SCHEDULE` (optional, default `@daily`) — default schedule for volumes with no `backup.<id>.schedule` label.
 - `DOCKER_HOST` — local socket path, e.g. `unix:///tmp/docker.sock` (must match where the socket is mounted).
 
+Both images define a Docker `HEALTHCHECK` (30s interval, 5s timeout, 3
+retries). The server checks that `https://127.0.0.1:51515/` answers HTTP
+200 (basic auth disabled) or 401 (basic auth enabled). The agent turns
+healthy after the entrypoint hands off to supercronic, while both
+supercronic and docker-gen are running and `/state/crontab` is rendered.
+
+Healthchecks are informational in Compose: `unhealthy` does not stop,
+restart, or fail the container or stack; `docker compose` reacts to health
+only through `depends_on: condition: service_healthy`, and `restart`
+policies react only to process exit. Disable the agent check with
+`healthcheck: { disable: true }` or add an external watchdog (e.g.
+`autoheal`) if you want restart-on-unhealthy. See `agent/README.md` for
+details.
+
 ## Versions
 
 - `VERSION` — this repo's own release version (SemVer, independent of the

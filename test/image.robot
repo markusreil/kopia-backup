@@ -12,6 +12,7 @@ ${AGENT_IMAGE}     %{AGENT_IMAGE=kopia-agent-under-test:local}
 Server Has OpenSSL And Executable Entrypoint
     Image Shell    ${SERVER_IMAGE}    openssl version
     Image Shell    ${SERVER_IMAGE}    test -x /app/entrypoint.sh
+    Image Shell    ${SERVER_IMAGE}    test -x /app/healthcheck.sh
     Image Shell    ${SERVER_IMAGE}    test "$BASE_IMAGE" = kopia/kopia
 
 Agent Ships Pinned Binaries
@@ -21,6 +22,7 @@ Agent Ships Pinned Binaries
 
 Agent Helpers Are Executable And On PATH
     Image Shell    ${AGENT_IMAGE}    test -x /etc/backup-agent/entrypoint.sh
+    Image Shell    ${AGENT_IMAGE}    test -x /etc/backup-agent/healthcheck
     Image Shell    ${AGENT_IMAGE}    test -x /etc/backup-agent/kopia-auth
     Image Shell    ${AGENT_IMAGE}    test -x /etc/backup-agent/snapshot-volume
     Image Shell    ${AGENT_IMAGE}    test -x /etc/backup-agent/reload-crontab

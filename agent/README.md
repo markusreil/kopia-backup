@@ -52,6 +52,31 @@ later is logged and that line never fires.
 file written by the entrypoint) so `docker compose exec` sessions can run
 kopia commands; the entrypoint's own environment is not inherited by exec.
 
+## Healthcheck
+
+The image defines a Docker `HEALTHCHECK` (30s interval, 5s timeout, 60s
+start period, 3 retries) running `healthcheck`: green once
+`/tmp/backup-agent/supercronic-ready` and `/state/crontab` exist and both
+`supercronic` and `docker-gen` processes are alive, red otherwise. It does
+not contact the kopia server, so a healthy agent can still have failing
+snapshots while the server is unreachable.
+
+The healthcheck is informational: an `unhealthy` status does not stop,
+restart, or fail the container or Compose stack. `restart: unless-stopped`
+only reacts to the agent process exiting. Compose acts on health only when
+a dependent service explicitly uses `depends_on` with
+`condition: service_healthy` (to avoid that startup gate, use
+`condition: service_started`). Restarting on an unhealthy agent requires an
+external watchdog such as `autoheal` or an in-container supervisor. To opt
+out of the check in Compose:
+
+```yaml
+services:
+  agent:
+    healthcheck:
+      disable: true
+```
+
 ## Labels
 
 Volumes opt in per container; `<id>` matches a mount by exact Docker

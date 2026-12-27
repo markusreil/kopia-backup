@@ -15,6 +15,9 @@ Contents (`docker/`):
 - `entrypoint.sh` — creates the repo, connects locally, provisions the
   conduit user (add-or-keep), generates/persists the TLS cert, writes the
   fingerprint file, then `exec`s `kopia server start`.
+- `healthcheck.sh` — Docker `HEALTHCHECK` (30s interval, 5s timeout, 10s
+  start period, 3 retries): requests `https://127.0.0.1:51515/` and passes
+  only on HTTP 200 (basic auth disabled) or 401 (basic auth enabled).
 
 First start creates the filesystem repository in `/repo`, a self-signed
 4096-bit TLS cert (valid 10 years, persisted in `/repo/certs/`), and the
