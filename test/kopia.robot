@@ -13,6 +13,7 @@ ${TIMEOUT}    4 min
 ${RETRY}      5 sec
 ${VOL}        test-cluster_demo-vol
 ${MNT}        /mnt/test-cluster_demo-vol
+${EXTRA_SOURCE}    /backups/extra
 ${WEB_PROXY_NETWORK}    %{WEB_PROXY_NETWORK=kopia-under-test-web}
 
 
@@ -29,6 +30,15 @@ Snapshot Restores Byte-Identical Content
     ${dir}=    Set Variable    /tmp/restore-${SENTINEL}
     Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
     ...    Restore Should Contain    ${MNT}    ${dir}    sentinel.txt    ${SENTINEL}
+
+Optional Path Label Sets Snapshot Source
+    [Documentation]    backup.<id>.path overrides the kopia source while the
+    ...                agent mounts the volume at an arbitrary local path.
+    Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
+    ...    Snapshot Should Exist    ${EXTRA_SOURCE}
+    ${dir}=    Set Variable    /tmp/restore-extra-${SENTINEL}
+    Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
+    ...    Restore Should Contain    ${EXTRA_SOURCE}    ${dir}    extra-seed.txt    extra-kopia
 
 
 *** Keywords ***
@@ -54,6 +64,7 @@ Start Kopia Stacks
 Stop Kopia Stacks
     Compose    ${ROOT}/test/cluster    down    --remove-orphans
     Run Process    docker    volume    rm    test-cluster_demo-vol
+    Run Process    docker    volume    rm    test-cluster_extra-vol
     Server Compose    down    -v
     Run Process    docker    network    rm    ${WEB_PROXY_NETWORK}
 

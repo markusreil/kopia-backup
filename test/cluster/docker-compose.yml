@@ -8,7 +8,8 @@ services:
     volumes:
       - /var/run/docker.sock:/tmp/docker.sock:rw
       - agent-state:/state
-      - demo-vol:/mnt/test-cluster_demo-vol:ro
+      - demo-vol:/agent/demo:ro
+      - extra-vol:/agent/extra:ro
     environment:
       DOCKER_HOST: unix:///tmp/docker.sock
       KOPIA_SERVER_URL: ${KOPIA_SERVER_URL:?...}
@@ -20,18 +21,25 @@ services:
   demo:
     image: alpine:3.24.2
     restart: unless-stopped
-    command: ["sh", "-c", "echo hello-kopia > /data/sentinel-seed.txt && while true; do sleep 3600; done"]
+    command: ["sh", "-c", "echo hello-kopia > /data/sentinel-seed.txt && echo extra-kopia > /extra/extra-seed.txt && while true; do sleep 3600; done"]
     volumes:
       - demo-vol:/data
+      - extra-vol:/extra
     labels:
-      # Short Compose volume key; the runtime volume is test-cluster_demo-vol.
+      # Short Compose volume keys; runtime volumes are test-cluster_demo-vol
+      # and test-cluster_extra-vol.
       backup.demo-vol.enabled: "true"
       backup.demo-vol.schedule: "*/10 * * * * * *"
       backup.demo-vol.keep-daily: "7"
+      # Optional stable kopia source path (default /mnt/<runtime volume>).
+      backup.extra-vol.enabled: "true"
+      backup.extra-vol.schedule: "*/10 * * * * * *"
+      backup.extra-vol.path: "/backups/extra"
 
 volumes:
   agent-state:
   demo-vol:
+  extra-vol:
 
 networks:
   web-proxy:

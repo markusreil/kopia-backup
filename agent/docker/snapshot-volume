@@ -3,29 +3,43 @@
 # retention on the command line (see templates/crontab.tmpl). Applies the
 # kopia retention policy first — labels are the source of truth, absent
 # knobs arrive as inherit so removal resets instead of going stale — then
-# snapshots. Skips cleanly when the volume is not mounted.
-# Usage: snapshot-volume --volume <name> [--keep-<unit>=<N|inherit> ...]
+# snapshots. Skips cleanly when the volume is not mounted in the agent.
+# Usage: snapshot-volume --volume <name> [--mount <local-path>]
+#        [--source <kopia-source>] [--keep-<unit>=<N|inherit> ...]
 set -eu
 
-vol= keeps=
+vol= keeps= mount= source=
 while [ $# -gt 0 ]; do
   case $1 in
     --volume) vol=${2:?--volume needs a value}; shift 2 ;;
     --volume=*) vol=${1#--volume=}; shift ;;
+    --mount) mount=${2:?--mount needs a value}; shift 2 ;;
+    --mount=*) mount=${1#--mount=}; shift ;;
+    --source) source=${2:?--source needs a value}; shift 2 ;;
+    --source=*) source=${1#--source=}; shift ;;
     --keep-latest=* | --keep-hourly=* | --keep-daily=* | --keep-weekly=* | --keep-monthly=* | --keep-annual=*)
       opt=${1%%=*} val=${1#*=}
       case $val in inherit) ;;
         '' | *[!0-9]*) echo "snapshot-volume: $opt needs a count or inherit" >&2; exit 2 ;;
       esac
       keeps="$keeps $opt=$val"; shift ;;
-    -h | --help) echo "Usage: snapshot-volume --volume <name> [--keep-<unit>=<N|inherit> ...]"; exit 0 ;;
+    -h | --help) echo "Usage: snapshot-volume --volume <name> [--mount <local-path>] [--source <kopia-source>] [--keep-<unit>=<N|inherit> ...]"; exit 0 ;;
     *) echo "snapshot-volume: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 if [ -z "$vol" ]; then echo "snapshot-volume: --volume is required" >&2; exit 2; fi
+if [ -z "$source" ]; then source="/mnt/$vol"; fi
+case $source in
+  /*) ;;
+  *) echo "snapshot-volume: --source must be an absolute path" >&2; exit 2 ;;
+esac
 
-if [ ! -d "/mnt/$vol" ]; then
-  echo "[agent] skip $vol (not mounted at /mnt/$vol)"
+if [ -z "$mount" ]; then
+  echo "[agent] skip $vol (not mounted in agent)"
+  exit 0
+fi
+if [ ! -d "$mount" ]; then
+  echo "[agent] skip $vol (not mounted at $mount)"
   exit 0
 fi
 # Jobs inherit the entrypoint environment, but stay self-sufficient for
@@ -36,14 +50,14 @@ if [ -n "$keeps" ]; then
   # Unquoted split is safe: options are whitelisted above and values are
   # counts or the literal inherit.
   # shellcheck disable=SC2086
-  if ! err=$(kopia policy set $keeps "/mnt/$vol" 2>&1); then
+  if ! err=$(kopia policy set $keeps "$source" 2>&1); then
     echo "[agent] policy failed for $vol: $err" >&2
     exit 1
   fi
 fi
 # A failed snapshot fails only this supercronic job, never the container:
 # supercronic logs it and fires the next schedule as usual.
-if err=$(kopia snapshot create "/mnt/$vol" 2>&1); then
+if err=$(kopia snapshot create --override-source "$source" "$mount" 2>&1); then
   echo "[agent] snapshotted $vol"
 else
   echo "[agent] snapshot failed for $vol: $err" >&2

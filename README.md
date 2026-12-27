@@ -120,7 +120,7 @@ docker run -d --name kopia-agent \
   --hostname my-cluster \
   -v /var/run/docker.sock:/tmp/docker.sock:rw \
   -v agent-state:/state \
-  -v my-data:/mnt/my-data:ro \
+  -v my-data:/agent/my-data:ro \
   -e DOCKER_HOST=unix:///tmp/docker.sock \
   -e KOPIA_SERVER_URL=https://kopia-server:51515 \
   -e KOPIA_SERVER_FINGERPRINT=<fingerprint-from-server> \
@@ -135,11 +135,18 @@ labels:
   backup.data.enabled: "true"
   backup.data.schedule: "@daily"       # optional, default $AGENT_SCHEDULE else @daily
   backup.data.keep-daily: "7"         # optional, keep-latest/hourly/daily/weekly/monthly/annual or inherit
+  backup.data.path: "/volumes/data"   # optional, kopia source path (default /mnt/<runtime volume>)
 ```
 
 `<id>` may be the short Compose volume key: the agent also matches a
 mount whose Docker volume name ends with `_<id>` (e.g. `backup.data.enabled`
 matches `mystack_data`), so the project prefix is not needed in labels.
+
+Mount each labeled volume read-only anywhere in the agent container (e.g.
+`-v my-data:/agent/data:ro`); the agent resolves its own mount path from
+Docker metadata, so the local destination does not matter. Snapshots and
+retention policies use a stable source path: `/mnt/<runtime-volume-name>`
+by default, or the optional `backup.<id>.path` label.
 
 Agent env vars (all required unless noted):
 

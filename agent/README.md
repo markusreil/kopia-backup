@@ -19,20 +19,28 @@ The entrypoint connects to the server once (guarded by the config file, so
 recreates reconnect), starts docker-gen in the background, then `exec`s
 supercronic as PID 1. docker-gen renders two files from container labels:
 `/state/volumes.yaml` (the backend-agnostic list, kept for visibility)
-and `/state/crontab` — one `<schedule> snapshot-volume --volume <name>`
-line per volume — which supercronic serves. Each volume must be mounted
-explicitly read-only at `/mnt/<volume>` by the consuming compose file —
-the agent never touches the host volume root.
+and `/state/crontab` — one `<schedule> snapshot-volume ...` line per
+volume — which supercronic serves. Each volume must be mounted explicitly
+read-only in the agent by the consuming compose file, at any destination:
+the template resolves the agent's own mounts from Docker metadata (the
+container labeled `com.mreil.backup-agent=true` with matching hostname),
+so the local mount path does not matter. The agent never touches the host
+volume root.
 
 `snapshot-volume` (in `PATH`, also handy for manual runs) takes
-`--volume` plus `--keep-<unit>=<N|inherit>` flags: it applies the kopia
-retention policy for the path first — absent knobs arrive as `inherit`,
+`--volume`, optional `--mount <local-path>` and `--source <kopia-path>`,
+plus `--keep-<unit>=<N|inherit>` flags: it applies the kopia retention
+policy to the snapshot source first — absent knobs arrive as `inherit`,
 so removing a label resets it instead of leaving a stale value — then
-runs `kopia snapshot create /mnt/<volume>`, skipping cleanly when the
-mount is missing. Supercronic logs every start, finish, and failure to
-the container log, and never overlaps a still-running job. Timing is
-strictly schedule-driven: no immediate first snapshot, and minutes
-missed while down are skipped, not caught up.
+runs `kopia snapshot create --override-source <source> <mount>`. The
+snapshot source defaults to `/mnt/<runtime-volume-name>` (mirroring the
+old fixed mount path), keeping repository paths and policies stable when
+the agent local mount path changes; `backup.<id>.path` overrides it. It
+skips cleanly when the volume is not mounted in the agent. Supercronic
+logs every start, finish, and failure to the container log, and never
+overlaps a still-running job. Timing is strictly schedule-driven: no
+immediate first snapshot, and minutes missed while down are skipped, not
+caught up.
 
 Schedule changes (new labels, added containers) re-render the crontab
 and `reload-crontab` (docker-gen `notifycmd`) sends `SIGUSR2` so
@@ -58,6 +66,10 @@ volume name, Compose project-prefixed volume name (`<project>_<id>`, so
   (optional) — retention count for this volume; absent knobs are passed
   as `inherit`, so removing a label resets the knob instead of leaving a
   stale value.
+- `backup.<id>.path` (optional) — absolute kopia snapshot source path
+  (default `/mnt/<runtime-volume-name>`), e.g. to keep the remote path
+  stable across Compose project renames. Must be unique across volumes
+  watched by one agent.
 
 ## Identity
 

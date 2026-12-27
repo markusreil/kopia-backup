@@ -4,7 +4,21 @@
 {{- /* <id> matching mirrors volumes.yaml.tmpl so both files agree. */ -}}
 {{- /* Retention: backup.<id>.keep-<unit> per volume, or inherit so label */ -}}
 {{- /* removal resets the knob instead of leaving a stale value. */ -}}
+{{- /* Local mount path comes from this agent container's own mounts;    */ -}}
+{{- /* the snapshot/policy source defaults to /mnt/<runtime volume> and  */ -}}
+{{- /* can be overridden with backup.<id>.path.                          */ -}}
 {{- $default := .Env.AGENT_SCHEDULE | default "@daily" -}}
+{{- $selfHost := .Env.HOSTNAME -}}
+{{- $agentMounts := dict -}}
+{{- range $c := . -}}
+{{- if and (eq (index $c.Labels "com.mreil.backup-agent") "true") (eq $c.Hostname $selfHost) -}}
+{{- range $m := $c.Mounts -}}
+{{- if $m.Name -}}
+{{- $_ := set $agentMounts $m.Name $m.Destination -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- $units := list "latest" "hourly" "daily" "weekly" "monthly" "annual" -}}
 {{- $seen := dict -}}
 {{- range $c := . -}}
@@ -20,8 +34,10 @@
 {{- range $m := $c.Mounts -}}
 {{- if and $m.Name (not (hasKey $seen $m.Name)) (or (eq $m.Name $id) (hasSuffix (print "_" $id) $m.Name) (eq $m.Destination (print "/" $id)) (eq (base $m.Destination) $id)) -}}
 {{- $_ := set $seen $m.Name true -}}
-{{ $schedule }} /etc/backup-agent/snapshot-volume --volume {{ $m.Name }}{{ range $flags }} {{ . }}{{ end }}
-{{- end -}}
+{{- $source := index $c.Labels (print "backup." $id ".path") | default (print "/mnt/" $m.Name) -}}
+{{- $mount := index $agentMounts $m.Name -}}
+{{ $schedule }} /etc/backup-agent/snapshot-volume --volume {{ $m.Name }}{{ if $mount }} --mount {{ squote $mount }}{{ end }} --source {{ squote $source }}{{ range $flags }} {{ . }}{{ end }}
+{{ end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

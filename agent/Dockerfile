@@ -1,5 +1,6 @@
 ARG KOPIA_VERSION=unknown
 FROM kopia/kopia:${KOPIA_VERSION}
+LABEL com.mreil.backup-agent="true"
 
 ARG DOCKER_GEN_VERSION=unknown \
     YQ_VERSION=unknown \
