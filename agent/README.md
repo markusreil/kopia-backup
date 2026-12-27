@@ -46,8 +46,10 @@ kopia commands; the entrypoint's own environment is not inherited by exec.
 
 ## Labels
 
-Volumes opt in per container; `<id>` matches a mount by volume name,
-full destination path (`/<id>`), or destination basename:
+Volumes opt in per container; `<id>` matches a mount by exact Docker
+volume name, Compose project-prefixed volume name (`<project>_<id>`, so
+`backup.data.enabled` also matches `mystack_data`), full destination path
+(`/<id>`), or destination basename:
 
 - `backup.<id>.enabled=true` — the only required label.
 - `backup.<id>.schedule` (optional) — cron-ish schedule for this volume,

@@ -18,7 +18,7 @@
 {{- $flags = append $flags (print "--keep-" $u "=" $v) -}}
 {{- end -}}
 {{- range $m := $c.Mounts -}}
-{{- if and $m.Name (not (hasKey $seen $m.Name)) (or (eq $m.Name $id) (eq $m.Destination (print "/" $id)) (eq (base $m.Destination) $id)) -}}
+{{- if and $m.Name (not (hasKey $seen $m.Name)) (or (eq $m.Name $id) (hasSuffix (print "_" $id) $m.Name) (eq $m.Destination (print "/" $id)) (eq (base $m.Destination) $id)) -}}
 {{- $_ := set $seen $m.Name true -}}
 {{ $schedule }} /etc/backup-agent/snapshot-volume --volume {{ $m.Name }}{{ range $flags }} {{ . }}{{ end }}
 {{- end -}}

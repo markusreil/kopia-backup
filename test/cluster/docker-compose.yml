@@ -24,9 +24,10 @@ services:
     volumes:
       - demo-vol:/data
     labels:
-      backup.data.enabled: "true"
-      backup.data.schedule: "*/10 * * * * * *"
-      backup.data.keep-daily: "7"
+      # Short Compose volume key; the runtime volume is test-cluster_demo-vol.
+      backup.demo-vol.enabled: "true"
+      backup.demo-vol.schedule: "*/10 * * * * * *"
+      backup.demo-vol.keep-daily: "7"
 
 volumes:
   agent-state:

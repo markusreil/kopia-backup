@@ -137,6 +137,10 @@ labels:
   backup.data.keep-daily: "7"         # optional, keep-latest/hourly/daily/weekly/monthly/annual or inherit
 ```
 
+`<id>` may be the short Compose volume key: the agent also matches a
+mount whose Docker volume name ends with `_<id>` (e.g. `backup.data.enabled`
+matches `mystack_data`), so the project prefix is not needed in labels.
+
 Agent env vars (all required unless noted):
 
 - `KOPIA_SERVER_URL` — e.g. `https://server:51515` on the backup network.
