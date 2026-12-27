@@ -12,9 +12,10 @@ snapshots labeled volumes to it on a schedule.
   `mreil/kopia-server:<VERSION>`.
 - repo root — compose deployment for the server (`docker-compose.yml`,
   `docker-compose.nfs.yml`, `env.example`).
-- `agent/` — merged docker-gen + kopia agent. Discovers labeled volumes
-  from the local Docker daemon and snapshots each one to the server.
-  Built as `mreil/kopia-agent:<VERSION>`.
+- `agent/` — docker-gen + kopia agent. Discovers labeled volumes in its
+  Compose project (only those mounted in itself) from the local Docker
+  daemon and snapshots each one to the server. Built as
+  `mreil/kopia-agent:<VERSION>`.
 
 ## Usage
 
@@ -38,7 +39,7 @@ docker exec kopia-server cat /repo/certs/fingerprint
 Server env vars (all required unless noted):
 
 - `KOPIA_REPOSITORY_PASSWORD` — password for the filesystem repository in `/repo`.
-- `KOPIA_CLIENT_USER` / `KOPIA_CLIENT_HOST` — conduit user provisioned as `<user>@<host>` (e.g. `root@my-cluster`).
+- `KOPIA_CLIENT_USER` / `KOPIA_CLIENT_HOST` — conduit user provisioned as `<user>@<host>` (e.g. `root@dockerhost`); `KOPIA_CLIENT_HOST` is the Docker host identity shared by all project agents on that host.
 - `KOPIA_CLIENT_PASSWORD` — password for the conduit user.
 - `KOPIA_SERVER_USER` / `KOPIA_SERVER_PASSWORD` — UI and server-control credentials.
 - `KOPIA_DISABLE_BASIC_AUTH` (optional, default `false`) — set to `true` to run without a password (logs a warning; anyone reaching :51515 has full access). **Known bug (kopia 0.22.1):** this leaves kopia's gRPC authenticator nil, so the first agent connection panics and kills the server (`authenticateGRPCSession`). Only safe for UI-only use; do not enable while agents back up to this server. The test `Agent Connection With Basic Auth Disabled Panics Server` in `test/proxy.robot` encodes the current behavior; revisit after a `KOPIA_VERSION` bump.
@@ -117,7 +118,7 @@ visible in `docker inspect` labels and Caddy's generated config.
 
 ```sh
 docker run -d --name kopia-agent \
-  --hostname my-cluster \
+  --hostname my-docker-host \
   -v /var/run/docker.sock:/tmp/docker.sock:rw \
   -v agent-state:/state \
   -v my-data:/agent/my-data:ro \
@@ -148,11 +149,17 @@ Docker metadata, so the local destination does not matter. Snapshots and
 retention policies use a stable source path: `/mnt/<runtime-volume-name>`
 by default, or the optional `backup.<id>.path` label.
 
+When the agent runs inside Compose, it ignores labeled containers from
+other Compose projects (matched via `com.docker.compose.project`) and
+renders only volumes it actually mounts. Multiple agents can therefore
+run on the same Docker host, one per project, all using the host-level
+`KOPIA_CLIENT_HOST` identity without snapshotting each other's volumes.
+
 Agent env vars (all required unless noted):
 
 - `KOPIA_SERVER_URL` — e.g. `https://server:51515` on the backup network.
 - `KOPIA_SERVER_FINGERPRINT` (optional) — from the server's `/repo/certs/fingerprint`. Omit it to verify the server certificate against the system CA store instead (e.g. a proxy-terminated TLS cert).
-- `KOPIA_CLIENT_PASSWORD` — this cluster's conduit user password.
+- `KOPIA_CLIENT_PASSWORD` — this Docker host's conduit user password.
 - `AGENT_SCHEDULE` (optional, default `@daily`) — default schedule for volumes with no `backup.<id>.schedule` label.
 - `DOCKER_HOST` — local socket path, e.g. `unix:///tmp/docker.sock` (must match where the socket is mounted).
 

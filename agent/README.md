@@ -1,8 +1,10 @@
 # agent
 
-Merged per-cluster backup agent: docker-gen renders the backend-agnostic
-volume list from the local daemon, and the snapshot loop backs every listed
-volume up to the central kopia server. One container per cluster.
+Per-project backup agent: docker-gen renders the backend-agnostic volume
+list from the local daemon, and the snapshot loop backs every listed
+volume up to the central kopia server. Deploy one agent in each Compose
+project whose volumes should be backed up; every agent on a Docker host
+shares that host's kopia identity.
 
 ## Build
 
@@ -23,9 +25,12 @@ and `/state/crontab` — one `<schedule> snapshot-volume ...` line per
 volume — which supercronic serves. Each volume must be mounted explicitly
 read-only in the agent by the consuming compose file, at any destination:
 the template resolves the agent's own mounts from Docker metadata (the
-container labeled `com.mreil.backup-agent=true` with matching hostname),
-so the local mount path does not matter. The agent never touches the host
-volume root.
+container labeled `com.mreil.backup-agent=true`, identified by its
+container ID), so the local mount path does not matter. The agent only
+renders volumes from containers in its own Compose project (when the
+agent is part of one) and only volumes mounted in itself, so multiple
+agents on one host do not duplicate each other's snapshots. The agent
+never touches the host volume root.
 
 `snapshot-volume` (in `PATH`, also handy for manual runs) takes
 `--volume`, optional `--mount <local-path>` and `--source <kopia-path>`,
@@ -99,12 +104,15 @@ volume name, Compose project-prefixed volume name (`<project>_<id>`, so
 ## Identity
 
 kopia 0.22 has no username override flags, so identity is
-`root@<container-hostname>`. The consuming compose file sets `hostname:` to
-the cluster name; provision the matching `root@<cluster>` user server-side.
+`root@<container-hostname>`. `KOPIA_CLIENT_HOST` is the Docker host's
+identity, shared by every project agent on that host: set each agent's
+`hostname:` to `${KOPIA_CLIENT_HOST}` and provision the matching
+`root@<docker-host>` user server-side. Multiple agents sharing that
+identity still snapshot only their own project's mounted volumes.
 
 ## Security
 
-Holds the cluster's docker socket (local only, like the rsync generator)
+Holds the Docker host's socket (local only, like the rsync generator)
 and the kopia user password (root-only file). No storage credentials — those
 live only on the server.
 
@@ -114,7 +122,7 @@ live only on the server.
 - `KOPIA_SERVER_FINGERPRINT` (optional) — from the server's
   `/repo/certs/fingerprint`; omit it to verify against the system CA store
   (e.g. a TLS-terminating proxy).
-- `KOPIA_CLIENT_PASSWORD` — this cluster's conduit user password.
+- `KOPIA_CLIENT_PASSWORD` — this Docker host's conduit user password.
 - `AGENT_SCHEDULE` (optional, default `@daily`) — default cron expression
   for volumes with no `backup.<id>.schedule` label, read from the
   environment by the crontab template. 5-field cron plus `@hourly`,

@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.5.0] - 2026-12-27
+
+### Changed
+
+- `agent`: scope snapshots to the agent's own Compose project and only
+  volumes actually mounted in the agent, so multiple project agents on one
+  Docker host can share the host-level `KOPIA_CLIENT_HOST` identity without
+  snapshotting each other's volumes. Self-identification uses the container
+  ID (from the Docker-managed hostname bind mount) instead of the hostname.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added

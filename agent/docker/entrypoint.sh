@@ -12,6 +12,13 @@ export KOPIA_PASSWORD="${KOPIA_CLIENT_PASSWORD:?KOPIA_CLIENT_PASSWORD not set}"
 # invocation); root-only, never leaves the container.
 printf '%s' "$KOPIA_PASSWORD" > /etc/backup-agent/repo-password
 chmod 600 /etc/backup-agent/repo-password
+# Identify this container via the Docker-managed /etc/hostname bind mount.
+# Its container hostname is the shared Docker-host identity (KOPIA_CLIENT_HOST),
+# so multiple agents on one host cannot be told apart by hostname.
+SELF_ID="$(sed -n 's#.*/containers/\([0-9a-f]\{64\}\)/hostname .*#\1#p' /proc/self/mountinfo | head -n 1)"
+if [ -n "$SELF_ID" ]; then
+  export AGENT_CONTAINER_ID="$SELF_ID"
+fi
 CONFIG="$HOME/.config/kopia/repository.config"
 
 if [ ! -f "$CONFIG" ]; then

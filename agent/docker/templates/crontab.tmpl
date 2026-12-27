@@ -9,9 +9,12 @@
 {{- /* can be overridden with backup.<id>.path.                          */ -}}
 {{- $default := .Env.AGENT_SCHEDULE | default "@daily" -}}
 {{- $selfHost := .Env.HOSTNAME -}}
+{{- $selfID := .Env.AGENT_CONTAINER_ID -}}
 {{- $agentMounts := dict -}}
+{{- $agentProject := "" -}}
 {{- range $c := . -}}
-{{- if and (eq (index $c.Labels "com.mreil.backup-agent") "true") (eq $c.Hostname $selfHost) -}}
+{{- if and (eq (index $c.Labels "com.mreil.backup-agent") "true") (or (and $selfID (eq $c.ID $selfID)) (and (not $selfID) (eq $c.Hostname $selfHost))) -}}
+{{- $agentProject = index $c.Labels "com.docker.compose.project" | default "" -}}
 {{- range $m := $c.Mounts -}}
 {{- if $m.Name -}}
 {{- $_ := set $agentMounts $m.Name $m.Destination -}}
@@ -22,6 +25,8 @@
 {{- $units := list "latest" "hourly" "daily" "weekly" "monthly" "annual" -}}
 {{- $seen := dict -}}
 {{- range $c := . -}}
+{{- $project := index $c.Labels "com.docker.compose.project" | default "" -}}
+{{- if or (not $agentProject) (eq $project $agentProject) -}}
 {{- range $key, $val := $c.Labels -}}
 {{- if and (hasPrefix "backup." $key) (hasSuffix ".enabled" $key) (eq $val "true") -}}
 {{- $id := trimSuffix ".enabled" (trimPrefix "backup." $key) -}}
@@ -33,11 +38,14 @@
 {{- end -}}
 {{- range $m := $c.Mounts -}}
 {{- if and $m.Name (not (hasKey $seen $m.Name)) (or (eq $m.Name $id) (hasSuffix (print "_" $id) $m.Name) (eq $m.Destination (print "/" $id)) (eq (base $m.Destination) $id)) -}}
+{{- $mount := index $agentMounts $m.Name -}}
+{{- if $mount -}}
 {{- $_ := set $seen $m.Name true -}}
 {{- $source := index $c.Labels (print "backup." $id ".path") | default (print "/mnt/" $m.Name) -}}
-{{- $mount := index $agentMounts $m.Name -}}
-{{ $schedule }} /etc/backup-agent/snapshot-volume --volume {{ $m.Name }}{{ if $mount }} --mount {{ squote $mount }}{{ end }} --source {{ squote $source }}{{ range $flags }} {{ . }}{{ end }}
+{{ $schedule }} /etc/backup-agent/snapshot-volume --volume {{ $m.Name }} --mount {{ squote $mount }} --source {{ squote $source }}{{ range $flags }} {{ . }}{{ end }}
 {{ end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

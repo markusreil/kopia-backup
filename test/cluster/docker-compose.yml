@@ -3,6 +3,8 @@ name: ${PROJECT_NAME:?...}
 services:
   agent:
     image: ${AGENT_IMAGE:?}
+    # Docker-host identity, not the Compose project name; shared by agents
+    # in different projects on the same host.
     hostname: ${KOPIA_CLIENT_HOST:?...}
     restart: unless-stopped
     volumes:

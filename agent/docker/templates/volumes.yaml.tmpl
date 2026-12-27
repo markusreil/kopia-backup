@@ -8,10 +8,15 @@
 {{- /* Optional:      backup.<id>.path=<stable kopia source path>      */ -}}
 {{- /* Local agent mount path is resolved from this container's mounts; */ -}}
 {{- /* remote source defaults to /mnt/<runtime volume name>.            */ -}}
+{{- /* Each agent only handles containers in its own Compose project   */ -}}
+{{- /* (when it belongs to one) and volumes actually mounted in itself. */ -}}
 {{- $selfHost := .Env.HOSTNAME -}}
+{{- $selfID := .Env.AGENT_CONTAINER_ID -}}
 {{- $agentMounts := dict -}}
+{{- $agentProject := "" -}}
 {{- range $c := . -}}
-{{- if and (eq (index $c.Labels "com.mreil.backup-agent") "true") (eq $c.Hostname $selfHost) -}}
+{{- if and (eq (index $c.Labels "com.mreil.backup-agent") "true") (or (and $selfID (eq $c.ID $selfID)) (and (not $selfID) (eq $c.Hostname $selfHost))) -}}
+{{- $agentProject = index $c.Labels "com.docker.compose.project" | default "" -}}
 {{- range $m := $c.Mounts -}}
 {{- if $m.Name -}}
 {{- $_ := set $agentMounts $m.Name $m.Destination -}}
@@ -22,16 +27,21 @@
 {{- $vols := list -}}
 {{- $seen := dict -}}
 {{- range $c := . -}}
+{{- $project := index $c.Labels "com.docker.compose.project" | default "" -}}
+{{- if or (not $agentProject) (eq $project $agentProject) -}}
 {{- range $key, $val := $c.Labels -}}
 {{- if and (hasPrefix "backup." $key) (hasSuffix ".enabled" $key) (eq $val "true") -}}
 {{- $id := trimSuffix ".enabled" (trimPrefix "backup." $key) -}}
 {{- $schedule := index $c.Labels (print "backup." $id ".schedule") | default "@daily" -}}
 {{- range $m := $c.Mounts -}}
 {{- if and $m.Name (not (hasKey $seen $m.Name)) (or (eq $m.Name $id) (hasSuffix (print "_" $id) $m.Name) (eq $m.Destination (print "/" $id)) (eq (base $m.Destination) $id)) -}}
+{{- $mount := index $agentMounts $m.Name -}}
+{{- if $mount -}}
 {{- $_ := set $seen $m.Name true -}}
 {{- $source := index $c.Labels (print "backup." $id ".path") | default (print "/mnt/" $m.Name) -}}
-{{- $mount := index $agentMounts $m.Name -}}
 {{- $vols = append $vols (dict "container" $c.Name "volume" $m.Name "destination" $m.Destination "schedule" $schedule "source" $source "mount" $mount) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
