@@ -83,6 +83,13 @@ NFS export.
 - `KOPIA_DISABLE_BASIC_AUTH` (default `false`) — set to `true` only behind
   trusted proxy SSO: starts kopia passwordless, so anyone reaching
   `:51515` directly (web-proxy network) gets full access with no login.
+  **Known bug (kopia 0.22.1):** the gRPC authenticator is left nil, so any
+  agent connection panics and kills the server (`authenticateGRPCSession`).
+  Do not enable while agents back up to this server; `test/proxy.robot`
+  encodes the current panic until a `KOPIA_VERSION` bump fixes it. For a
+  passwordless UI, keep basic auth enabled and inject the `Authorization`
+  header at Caddy (see the root README's "Passwordless UI with Caddy header
+  injection" section).
 - `KOPIA_CADDY_TLS` (default `internal`) — Caddy TLS mode: `internal`
   (self-signed LAN cert) or empty for ACME.
 - `KOPIA_CLIENT_USER` / `KOPIA_CLIENT_HOST` / `KOPIA_CLIENT_PASSWORD`
@@ -98,4 +105,6 @@ NFS export.
   credentials.
 - `KOPIA_DISABLE_BASIC_AUTH` (optional, default `false`) — set to `true`
   to run without a password (logs a warning; anyone reaching :51515 has
-  full access).
+  full access). **Known bug (kopia 0.22.1):** leaves the gRPC authenticator
+  nil; an agent connection panics and kills the server. UI-only; not
+  compatible with agents.

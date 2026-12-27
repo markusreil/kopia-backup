@@ -41,7 +41,7 @@ Server env vars (all required unless noted):
 - `KOPIA_CLIENT_USER` / `KOPIA_CLIENT_HOST` — conduit user provisioned as `<user>@<host>` (e.g. `root@my-cluster`).
 - `KOPIA_CLIENT_PASSWORD` — password for the conduit user.
 - `KOPIA_SERVER_USER` / `KOPIA_SERVER_PASSWORD` — UI and server-control credentials.
-- `KOPIA_DISABLE_BASIC_AUTH` (optional, default `false`) — set to `true` to run without a password (logs a warning; anyone reaching :51515 has full access).
+- `KOPIA_DISABLE_BASIC_AUTH` (optional, default `false`) — set to `true` to run without a password (logs a warning; anyone reaching :51515 has full access). **Known bug (kopia 0.22.1):** this leaves kopia's gRPC authenticator nil, so the first agent connection panics and kills the server (`authenticateGRPCSession`). Only safe for UI-only use; do not enable while agents back up to this server. The test `Agent Connection With Basic Auth Disabled Panics Server` in `test/proxy.robot` encodes the current behavior; revisit after a `KOPIA_VERSION` bump.
 
 Behind a TLS-terminating proxy, kopia always serves TLS and the proxy must
 speak HTTPS/HTTP2 to the upstream (required for agent gRPC). With
@@ -67,7 +67,51 @@ Agents then connect to the proxy with:
 
 The proxy's CA must be trusted inside the agent container (mounted into
 `/etc/ssl/certs` or referenced via `SSL_CERT_FILE`). Basic auth stays on
-unless `KOPIA_DISABLE_BASIC_AUTH=true` is also set.
+unless `KOPIA_DISABLE_BASIC_AUTH=true` is also set (see the known bug above —
+not compatible with agents).
+
+#### Passwordless UI with Caddy header injection
+
+Instead of `KOPIA_DISABLE_BASIC_AUTH` (which panics on agent gRPC), keep
+basic auth enabled on kopia and have Caddy inject the credentials upstream.
+This removes the browser login prompt while keeping the gRPC authenticator
+intact:
+
+```yaml
+labels:
+  caddy: kopia.${BASE_DOMAIN}
+  caddy.tls: ${KOPIA_CADDY_TLS:-internal}
+  caddy.reverse_proxy: "https://{{upstreams 51515}}"
+  caddy.reverse_proxy.transport: http
+  caddy.reverse_proxy.transport.tls_insecure_skip_verify: ""
+  caddy.reverse_proxy.header_up: 'Authorization "Basic ${KOPIA_UI_BASIC_AUTH}"'
+```
+
+Generate the base64 value from the existing server credentials and put it
+in `.env` (not git):
+
+```sh
+printf '%s' "$KOPIA_SERVER_USER:$KOPIA_SERVER_PASSWORD" | base64 -w0
+# KOPIA_UI_BASIC_AUTH=<base64-output>
+```
+
+Caddy expands this to:
+
+```caddyfile
+reverse_proxy https://<upstream>:51515 {
+    header_up Authorization "Basic <base64>"
+    transport http {
+        tls_insecure_skip_verify
+    }
+}
+```
+
+Caveats: this authenticates anyone who reaches the Caddy site as the
+server admin (same exposure as `KOPIA_DISABLE_BASIC_AUTH`, so only behind a
+trusted LAN/SSO); `header_up` applies to all requests on the site (agents
+should be unaffected because kopia gRPC uses `kopia-username`/`kopia-password`
+metadata, but verify an agent backup after enabling); the base64 value is
+visible in `docker inspect` labels and Caddy's generated config.
 
 ### Agent
 
@@ -166,8 +210,9 @@ end-to-end path:
 - `test/image.robot` — structural checks (pinned binaries, helpers,
   entrypoint).
 - `test/proxy.robot` — TLS server checks (basic auth on/off), the agent
-  connecting without a pinned fingerprint via a trusted CA, and the agent's
-  gRPC session through `caddy-docker-proxy` (HTTPS/HTTP2 upstream).
+  connecting without a pinned fingerprint via a trusted CA, the agent's
+  gRPC session through `caddy-docker-proxy` (HTTPS/HTTP2 upstream), and the
+  known kopia 0.22.1 panic when basic auth is disabled and an agent connects.
 - `test/kopia.robot` — end-to-end against `test/cluster/` (demo + agent):
   snapshot visibility on the server plus a byte-identical restore. The
   suite runs the locally built images via `test/server-image.yml`, and

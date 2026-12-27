@@ -57,6 +57,36 @@ Server Can Disable Basic Auth
     ...    Server Responds    ${name}    200
     [Teardown]    Remove Container    ${name}
 
+Agent Connection With Basic Auth Disabled Panics Server
+    [Documentation]    Confirms the known kopia 0.22.1 bug: --without-password
+    ...                leaves the gRPC authenticator nil, so the agent's
+    ...                gRPC Session panics the server. Replace with an
+    ...                agent-connect/snapshot test once upstream fixes it.
+    Run Process    docker    volume    rm    -f    ${REPO_VOL}
+    Run Process    docker    network    rm    ${NET}
+    Run And Check    docker    network    create    ${NET}
+    Start Server Container    kopia-proxy-noauth-server
+    ...    --network    ${NET}
+    ...    -v    ${REPO_VOL}:/repo
+    ...    -e    ${E_BASIC_OFF}
+    Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
+    ...    Run And Check    docker    exec    kopia-proxy-noauth-server
+    ...    test    -f    /repo/certs/fingerprint
+    ${r}=    Run Process    docker    exec    kopia-proxy-noauth-server
+    ...    cat    /repo/certs/fingerprint
+    Should Be Equal As Integers    ${r.rc}    0    msg=${r.stderr}
+    ${fp}=    Strip String    ${r.stdout}
+    Start Agent With Fingerprint
+    ...    kopia-proxy-noauth-agent
+    ...    https://kopia-proxy-noauth-server:51515
+    ...    ${fp}
+    Wait Until Keyword Succeeds    ${TIMEOUT}    ${RETRY}
+    ...    Container Log Should Contain    kopia-proxy-noauth-server
+    ...    panic: runtime error: invalid memory address or nil pointer dereference
+    Container Log Should Contain    kopia-proxy-noauth-server
+    ...    (*Server).authenticateGRPCSession
+    [Teardown]    Cleanup Noauth Test
+
 Agent Connects Without Fingerprint Using Trusted CA
     [Documentation]    A CA-signed server cert (as a TLS-terminating proxy
     ...                presents) is accepted when KOPIA_SERVER_FINGERPRINT is
@@ -210,6 +240,27 @@ Container File Should Exist
     [Arguments]    ${name}    ${path}
     Run And Check    docker    exec    ${name}    test    -f    ${path}
 
+Start Agent With Fingerprint
+    [Arguments]    ${name}    ${url}    ${fp}    ${volume}=
+    @{vol_args}=    Create List
+    IF    $volume
+        @{vol_args}=    Create List    -v    ${volume}:/mnt/${volume}:ro
+    END
+    ${env_url}=    Set Variable    KOPIA_SERVER_URL=${url}
+    ${env_fp}=    Set Variable    KOPIA_SERVER_FINGERPRINT=${fp}
+    ${r}=    Run Process    docker    run    -d    --name    ${name}
+    ...    --network    ${NET}
+    ...    --hostname    test-cluster
+    ...    -v    /var/run/docker.sock:/tmp/docker.sock:rw
+    ...    --tmpfs    /state
+    ...    -e    ${E_DOCKER_HOST}
+    ...    -e    ${env_url}
+    ...    -e    ${env_fp}
+    ...    -e    ${E_CLIENT_PW}
+    ...    @{vol_args}
+    ...    ${AGENT_IMAGE}
+    Should Be Equal As Integers    ${r.rc}    0    msg=${r.stderr}
+
 Start Agent Through Caddy
     ${r}=    Run Process    docker    run    -d    --name    kopia-proxy-caddy-agent
     ...    --network    ${NET}
@@ -230,4 +281,10 @@ Cleanup Caddy Test
     Run Process    docker    rm    -f    kopia-proxy-caddy-server
     Run Process    docker    volume    rm    -f    ${REPO_VOL}
     Run Process    docker    volume    rm    -f    ${CADDY_DATA}
+    Run Process    docker    network    rm    ${NET}
+
+Cleanup Noauth Test
+    Run Process    docker    rm    -f    kopia-proxy-noauth-agent
+    Run Process    docker    rm    -f    kopia-proxy-noauth-server
+    Run Process    docker    volume    rm    -f    ${REPO_VOL}
     Run Process    docker    network    rm    ${NET}
